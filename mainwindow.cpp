@@ -12,6 +12,9 @@ MainWindow::MainWindow(QWidget *parent)
     serialObj = new serialPortHandler(this);
     dataTimer = new QTimer(this);
 
+    responseTimer = new QTimer(this);
+    responseTimer->setSingleShot(true);
+
     ui->comboBox_ports->addItems(serialObj->availablePorts());
 
     ui->spinBox_gVal->setRange(INT_MIN, INT_MAX);
@@ -26,14 +29,19 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(ui->comboBox_ports,SIGNAL(activated(const QString &)),this,SLOT(onPortSelected(const QString &)));
 
+    connect(ui->comboBox_baudRate,SIGNAL(activated(const QString &)),this,SLOT(onBaudRateChanged(const QString &)));
+
     connect(serialObj,&serialPortHandler::portOpening,this,&MainWindow::portStatus);
 
     connect(serialObj,&serialPortHandler::guiDisplay,this,&MainWindow::showGuiData);
 
+    connect(responseTimer, &QTimer::timeout, this, &MainWindow::handleTimeout);
 
     connect(this,&MainWindow::sendMsgId,serialObj,&serialPortHandler::recvMsgId);
 
     connect(serialObj,&serialPortHandler::executeWriteToNotes,this,&MainWindow::writeToNotes);
+
+    connect(serialObj, &serialPortHandler::dataReceived, this, &MainWindow::onDataReceived);
 
     resetLogFile();
     writeToNotes(+"    ******    "+QCoreApplication::applicationName() +
@@ -118,9 +126,17 @@ void MainWindow::refreshPorts()
 
 void MainWindow::onPortSelected(const QString &portName)
 {
-    serialObj->setPORTNAME(portName);
+   // QString portName = ui->comboBox_ports->currentText();
+    qint32 baudRate = ui->comboBox_baudRate->currentText().toInt();
+    serialObj->setPORTNAME(portName,baudRate);
 }
+void MainWindow::onBaudRateChanged(const QString &)
+{
+    QString portName = ui->comboBox_ports->currentText();
+    qint32 baudRate = ui->comboBox_baudRate->currentText().toInt();
 
+    serialObj->setPORTNAME(portName, baudRate);
+}
 void MainWindow::handleTimeout()
 {
     QMessageBox::warning(this, "Timeout", "Hardware Not Responding!");
@@ -142,7 +158,7 @@ void MainWindow::portStatus(const QString &data)
         QMessageBox::critical(this,"Port Error","Please Select Port Using Above Dropdown");
     }
 
-    if(data.startsWith("Serial port ") && data.endsWith(" opened successfully at baud rate 921600"))
+    if(data.startsWith("Serial port "))
     {
         QMessageBox::information(this,"Success",data);
     }
@@ -247,7 +263,7 @@ void MainWindow::showGuiData(const QByteArray &byteArrayData)
 
         quint8 sampleCount = static_cast<quint8>(data[1]);
 
-        int expectedSize = 2 + (sampleCount * 6) + 1;
+        int expectedSize = 2 + (sampleCount * 6) + 5;
 
         if (data.size() != expectedSize)
         {
@@ -255,7 +271,7 @@ void MainWindow::showGuiData(const QByteArray &byteArrayData)
             return;
         }
 
-        QVector<double> xTemp, yTemp, zTemp;
+        QVector<double> xTemp, yTemp, zTemp,timeStamp;
 
 
         int index = 2;
@@ -282,6 +298,15 @@ void MainWindow::showGuiData(const QByteArray &byteArrayData)
 
             index += 6;
         }
+        quint32 value =
+                (static_cast<quint32>(static_cast<quint8>(data[data.size() - 5]))      ) |
+                (static_cast<quint32>(static_cast<quint8>(data[data.size() - 4])) << 8 ) |
+                (static_cast<quint32>(static_cast<quint8>(data[data.size() - 3])) << 16) |
+                (static_cast<quint32>(static_cast<quint8>(data[data.size() - 2])) << 24);
+
+        float timeSec=value * 0.001f;
+
+        ui->doubleSpinBox_timeOfFire->setValue(timeSec);
 
         plotData(ui->customPlotX,xTemp,sampleIndex);
         plotData(ui->customPlotY,yTemp,sampleIndex);
@@ -500,15 +525,13 @@ void MainWindow::on_pushButton_clearPoints_clicked()
 
 void MainWindow::on_pushButton_gEnable_clicked()
 {
-
+    responseTimer->start(2000);
     QByteArray getData;
     getData.append(0x91);
     getData.append(0x31);
     getData.append(0x60);
-    getData.append(0x22);
+    getData.append(0x22);//chk
 
-//    quint8 chk=calculateChecksum(getData);
-//    getData.append(chk);
     emit sendMsgId(0x01);
     serialObj->writeData(getData);
     writeToNotes("gEnable command"+getData.toHex());
@@ -538,3 +561,4 @@ void MainWindow::on_pushButton_plotShock_clicked()
     plotData(ui->customPlotY,yVal,sampleIndex);
     plotData(ui->customPlotZ,zVal,sampleIndex);
 }
+

@@ -41,7 +41,7 @@ public:
 
     QStringList availablePorts();
 
-    void setPORTNAME(const QString &portName);
+    void setPORTNAME(const QString &portName,qint32 baudRate);
 
     float convertBytesToFloat(const QByteArray &data);
 

@@ -76,6 +76,8 @@ private slots:
 
         void on_pushButton_plotShock_clicked();
 
+        void onBaudRateChanged(const QString &);
+
 signals:
 
 void sendMsgId(quint8 id);

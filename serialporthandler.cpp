@@ -23,32 +23,33 @@ QStringList serialPortHandler::availablePorts()
     return ports;
 }
 
-void serialPortHandler::setPORTNAME(const QString &portName)
+void serialPortHandler::setPORTNAME(const QString &portName, qint32 baudRate)
 {
     buffer.clear();
 
-    if(serial->isOpen())
+    if (serial->isOpen())
     {
         serial->close();
     }
 
     serial->setPortName(portName);
-    serial->setBaudRate(9600);
+    serial->setBaudRate(baudRate);
     serial->setDataBits(QSerialPort::Data8);
     serial->setParity(QSerialPort::NoParity);
     serial->setStopBits(QSerialPort::OneStop);
     serial->setFlowControl(QSerialPort::NoFlowControl);
 
-
-    if(!serial->open(QIODevice::ReadWrite))
+    if (!serial->open(QIODevice::ReadWrite))
     {
-        qDebug()<<"Failed to open port"<<serial->portName();
-        emit portOpening("Failed to open port "+serial->portName());
+        qDebug() << "Failed to open port" << serial->portName();
+        emit portOpening("Failed to open port"+serial->portName());
     }
     else
     {
-        qDebug() << "Serial port "<<serial->portName()<<" opened successfully at baud rate 921600";
-        emit portOpening("Serial port "+serial->portName()+" opened successfully at baud rate 921600");
+        qDebug() << "Serial port" << serial->portName()
+                 << "opened successfully at baud rate" << baudRate;
+        emit portOpening( QString("Serial port %1 opened successfully at baudRate %2")
+                          .arg(serial->portName()).arg(baudRate));
     }
 }
 
@@ -165,7 +166,7 @@ void serialPortHandler::readData()
 
         quint8 count = static_cast<quint8>(buffer[1]);
 
-        int expectedSize = 2 + (count * 6) + 1;
+        int expectedSize = 2 + (count * 6) + 5;
 
         // Wait until full packet is received
         if (buffer.size() < expectedSize)
